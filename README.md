@@ -8,7 +8,7 @@
 
 ```bash
 cp .env.example .env
-# POSTGRES_MCP_CONNECTION_STRING + OPENAI_API_KEY
+# POSTGRES_MCP_CONNECTION_STRING + VISION_API_KEY / VISION_MODEL / VISION_API_BASE_URL
 
 uv venv
 source .venv/bin/activate

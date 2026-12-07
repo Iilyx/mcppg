@@ -60,11 +60,11 @@ def _openai_tools(mcp_tools: list[Any]) -> list[dict[str, Any]]:
 
 
 async def ask(settings: Settings, mcp: PostgresMCP, message: str) -> dict[str, Any]:
-    if not settings.openai_api_key:
-        raise RuntimeError("OPENAI_API_KEY is required for /ask")
-    client_kwargs: dict[str, Any] = {"api_key": settings.openai_api_key}
-    if settings.openai_base_url:
-        client_kwargs["base_url"] = settings.openai_base_url
+    if not settings.vision_api_key:
+        raise RuntimeError("VISION_API_KEY is required for /ask")
+    client_kwargs: dict[str, Any] = {"api_key": settings.vision_api_key}
+    if settings.vision_api_base_url:
+        client_kwargs["base_url"] = settings.vision_api_base_url
     client = AsyncOpenAI(**client_kwargs)
 
     tools = _openai_tools(await mcp.list_tools())
@@ -76,7 +76,7 @@ async def ask(settings: Settings, mcp: PostgresMCP, message: str) -> dict[str, A
 
     for _ in range(8):
         response = await client.chat.completions.create(
-            model=settings.openai_model,
+            model=settings.vision_model,
             messages=messages,
             tools=tools or None,
             tool_choice="auto" if tools else None,

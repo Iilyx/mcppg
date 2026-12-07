@@ -15,9 +15,9 @@ class Settings:
     connection_string: str
     profile_name: str
     npx_path: str
-    openai_api_key: str | None
-    openai_model: str
-    openai_base_url: str | None
+    vision_api_key: str | None
+    vision_model: str
+    vision_api_base_url: str | None
 
 
 @lru_cache(maxsize=1)
@@ -28,12 +28,12 @@ def get_settings() -> Settings:
     npx = shutil.which("npx")
     if not npx:
         raise EnvironmentError("npx not found")
-    base = (os.getenv("OPENAI_BASE_URL") or "").strip() or None
+    base = (os.getenv("VISION_API_BASE_URL") or "").strip() or None
     return Settings(
         connection_string=conn,
         profile_name=(os.getenv("POSTGRES_MCP_PROFILE_NAME") or "default").strip(),
         npx_path=npx,
-        openai_api_key=(os.getenv("OPENAI_API_KEY") or "").strip() or None,
-        openai_model=(os.getenv("OPENAI_MODEL") or "gpt-4.1-mini").strip(),
-        openai_base_url=base,
+        vision_api_key=(os.getenv("VISION_API_KEY") or "").strip() or None,
+        vision_model=(os.getenv("VISION_MODEL") or "gpt-4.1-mini").strip(),
+        vision_api_base_url=base,
     )
