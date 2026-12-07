@@ -91,3 +91,9 @@ class PostgresMCP:
             raise RuntimeError("Not connected")
         payload = {"connectionId": self.connection_id, **(arguments or {})}
         return await self.call(tool, payload)
+
+    async def list_tools(self) -> list[Any]:
+        if not self.session:
+            raise RuntimeError("MCP not started")
+        result = await self.session.list_tools()
+        return list(result.tools)

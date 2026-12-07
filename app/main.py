@@ -7,6 +7,7 @@ from typing import Any
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
+from app.agent import ask
 from app.config import get_settings
 from app.mcp_bridge import PostgresMCP
 
@@ -37,13 +38,8 @@ def _mcp() -> PostgresMCP:
     return mcp
 
 
-class QueryBody(BaseModel):
-    query: str = Field(..., min_length=1)
-
-
-class CallBody(BaseModel):
-    tool: str
-    arguments: dict[str, Any] = Field(default_factory=dict)
+class AskBody(BaseModel):
+    message: str = Field(..., min_length=1)
 
 
 @app.get("/health")
@@ -51,21 +47,10 @@ async def health() -> dict[str, Any]:
     return {"status": "ok", "connection_id": _mcp().connection_id}
 
 
-@app.post("/query")
-async def query(body: QueryBody) -> Any:
+@app.post("/ask")
+async def ask_endpoint(body: AskBody) -> Any:
+    """Natural-language question → LLM uses postgres-mcp tools → answer."""
     try:
-        return await _mcp().call_db("postgres_mcp_query", {"query": body.query})
-    except Exception as exc:
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
-
-
-@app.post("/mcp/call")
-async def mcp_call(body: CallBody) -> Any:
-    b = _mcp()
-    args = dict(body.arguments)
-    if b.connection_id:
-        args.setdefault("connectionId", b.connection_id)
-    try:
-        return await b.call(body.tool, args)
+        return await ask(get_settings(), _mcp(), body.message)
     except Exception as exc:
         raise HTTPException(status_code=500, detail=str(exc)) from exc
