@@ -12,9 +12,12 @@ WORKDIR /app
 COPY pyproject.toml uv.lock ./
 COPY app ./app
 
+# правильное окружение: сначала venv, потом зависимости в него
+RUN uv venv /app/.venv
+ENV VIRTUAL_ENV=/app/.venv
+ENV PATH="/app/.venv/bin:$PATH"
 RUN uv sync --frozen --no-dev \
     && npx -y @microsoft/postgres-mcp --help >/dev/null
 
-ENV PATH="/app/.venv/bin:$PATH"
 EXPOSE 8000
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["python", "-m", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]

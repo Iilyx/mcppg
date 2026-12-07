@@ -441,7 +441,7 @@ wheels = [
 [[package]]
 name = "mcppg"
 version = "0.5.0"
-source = { editable = "." }
+source = { virtual = "." }
 dependencies = [
     { name = "fastapi" },
     { name = "mcp" },
