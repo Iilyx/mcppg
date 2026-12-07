@@ -48,13 +48,13 @@ async def health() -> dict[str, Any]:
     return {
         "status": "ok",
         "connection_id": b.connection_id,
-        "schema_cache_chars": len(b.schema_cache or ""),
+        "mcp_pool_size": get_settings().mcp_pool_size,
     }
 
 
 @app.post("/ask")
 async def ask_endpoint(body: AskBody) -> Any:
-    """Natural-language question → LLM uses postgres-mcp tools → answer."""
+    """NL → LLM tools (parallel MCP pool) → answer."""
     try:
         return await ask(get_settings(), _mcp(), body.message)
     except Exception as exc:

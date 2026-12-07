@@ -19,7 +19,7 @@ class Settings:
     vision_model: str
     vision_api_base_url: str | None
     agent_max_rounds: int
-    schema_cache_max_chars: int
+    mcp_pool_size: int
 
 
 @lru_cache(maxsize=1)
@@ -38,6 +38,6 @@ def get_settings() -> Settings:
         vision_api_key=(os.getenv("VISION_API_KEY") or "").strip() or None,
         vision_model=(os.getenv("VISION_MODEL") or "gpt-4.1-mini").strip(),
         vision_api_base_url=base,
-        agent_max_rounds=max(1, int(os.getenv("AGENT_MAX_ROUNDS") or "4")),
-        schema_cache_max_chars=max(2000, int(os.getenv("SCHEMA_CACHE_MAX_CHARS") or "60000")),
+        agent_max_rounds=max(1, int(os.getenv("AGENT_MAX_ROUNDS") or "6")),
+        mcp_pool_size=max(1, int(os.getenv("MCP_POOL_SIZE") or "3")),
     )

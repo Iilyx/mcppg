@@ -1,10 +1,11 @@
 # mcppg
 
 ```
-запрос → FastAPI /ask → LLM → tools @microsoft/postgres-mcp → Postgres → ответ
+запрос → FastAPI /ask → LLM → parallel MCP tools → Postgres → ответ
 ```
 
-На старте кэшируются схема + комменты таблиц/полей, чтобы `/ask` делал меньше раундов.
+Без кэша схемы: агент сам тянет schema/comments через tools.  
+Параллельные tool calls идут через пул MCP-сессий (`MCP_POOL_SIZE`).
 
 ## Local
 
@@ -35,5 +36,5 @@ curl -s -X POST http://localhost:8000/ask \
 |-----|---------|
 | `POSTGRES_MCP_CONNECTION_STRING` | DB |
 | `VISION_API_KEY` / `VISION_MODEL` / `VISION_API_BASE_URL` | LLM |
-| `AGENT_MAX_ROUNDS` | max LLM rounds (default 4) |
-| `SCHEMA_CACHE_MAX_CHARS` | schema cache size cap |
+| `AGENT_MAX_ROUNDS` | max LLM rounds (default 6) |
+| `MCP_POOL_SIZE` | parallel MCP workers (default 3) |

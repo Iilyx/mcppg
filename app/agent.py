@@ -1,4 +1,4 @@
-"""LLM agent that uses @microsoft/postgres-mcp tools."""
+"""LLM agent that uses @microsoft/postgres-mcp tools (parallel tool calls)."""
 
 from __future__ import annotations
 
@@ -12,7 +12,6 @@ from openai import AsyncOpenAI
 from app.config import Settings
 from app.mcp_bridge import PostgresMCP
 
-# tools that would break the shared session / slow / write — hide from the LLM
 _HIDDEN = {
     "postgres_mcp_connect",
     "postgres_mcp_disconnect",
@@ -31,13 +30,11 @@ A database connection is already open — never ask for connection strings.
 When a tool needs connectionId it is injected automatically.
 You can only read data (SELECT). Never attempt INSERT/UPDATE/DELETE/DDL.
 
-Cached schema + table/column comments are already provided below.
-Do NOT re-fetch schema or comments unless the cache is clearly insufficient.
-Prefer a single postgres_mcp_query to answer.
-Answer the user in their language using the tool results.
-
-## Cached schema and comments
-{schema_cache}
+Before writing SQL, fetch schema via postgres_mcp_db_context and load comments for both:
+- tables: obj_description / pg_description
+- columns/fields: col_description
+via postgres_mcp_query. You may call multiple tools in parallel in one step.
+Then run postgres_mcp_query and answer in the user's language.
 """
 
 
@@ -75,11 +72,10 @@ async def _run_one_tool(
         args = {}
     if not isinstance(args, dict):
         args = {}
-    if mcp.connection_id:
-        args.setdefault("connectionId", mcp.connection_id)
 
     try:
-        payload = await mcp.call(name, args)
+        # call_db injects the borrowed worker's connectionId
+        payload = await mcp.call_db(name, args)
         err = None
     except Exception as exc:  # noqa: BLE001
         payload = None
@@ -96,9 +92,8 @@ async def ask(settings: Settings, mcp: PostgresMCP, message: str) -> dict[str, A
     client = AsyncOpenAI(**client_kwargs)
 
     tools = _openai_tools(await mcp.list_tools())
-    schema_cache = mcp.schema_cache or "(schema cache empty)"
     messages: list[dict[str, Any]] = [
-        {"role": "system", "content": _SYSTEM.format(schema_cache=schema_cache)},
+        {"role": "system", "content": _SYSTEM},
         {"role": "user", "content": message},
     ]
     trace: list[dict[str, Any]] = []
@@ -114,8 +109,7 @@ async def ask(settings: Settings, mcp: PostgresMCP, message: str) -> dict[str, A
         tool_calls = choice.tool_calls or []
 
         if not tool_calls:
-            answer = choice.content or ""
-            return {"answer": answer, "trace": trace}
+            return {"answer": choice.content or "", "trace": trace}
 
         messages.append(
             {
@@ -135,10 +129,7 @@ async def ask(settings: Settings, mcp: PostgresMCP, message: str) -> dict[str, A
             }
         )
 
-        # Launch together; MCP calls are serialized by an internal lock on stdio.
-        results = await asyncio.gather(
-            *[_run_one_tool(mcp, tc) for tc in tool_calls]
-        )
+        results = await asyncio.gather(*[_run_one_tool(mcp, tc) for tc in tool_calls])
         for tc, name, args, payload, err in results:
             trace.append(
                 {"tool": name, "arguments": args, "result": payload, "error": err}
@@ -155,7 +146,4 @@ async def ask(settings: Settings, mcp: PostgresMCP, message: str) -> dict[str, A
                 }
             )
 
-    return {
-        "answer": "Stopped: too many tool rounds.",
-        "trace": trace,
-    }
+    return {"answer": "Stopped: too many tool rounds.", "trace": trace}
