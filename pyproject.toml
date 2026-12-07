@@ -1,8 +1,6 @@
 [project]
 name = "mcppg"
 version = "0.5.0"
-description = "FastAPI → @microsoft/postgres-mcp"
-readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
     "fastapi>=0.115.0",
@@ -10,9 +8,6 @@ dependencies = [
     "python-dotenv>=1.0.1",
     "mcp>=1.6.0,<2",
 ]
-
-[project.scripts]
-mcppg-api = "app.main:main"
 
 [build-system]
 requires = ["hatchling"]
