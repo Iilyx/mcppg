@@ -18,11 +18,14 @@ _HIDDEN = {
     "postgres_mcp_add_connection",
     "postgres_mcp_remove_connection",
     "postgres_mcp_list_connection_profiles",
+    "postgres_mcp_modify",
+    "postgres_mcp_bulk_load_csv",
 }
 
-_SYSTEM = """You are a data assistant with PostgreSQL MCP tools.
+_SYSTEM = """You are a read-only data assistant with PostgreSQL MCP tools.
 A database connection is already open — never ask for connection strings.
 When a tool needs connectionId it is injected automatically.
+You can only read data (schema + SELECT). Never attempt INSERT/UPDATE/DELETE/DDL.
 Prefer postgres_mcp_db_context / postgres_mcp_query before inventing schema.
 Answer the user in their language using the tool results.
 """
