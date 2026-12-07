@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 from copy import deepcopy
 from typing import Any
@@ -11,7 +12,7 @@ from openai import AsyncOpenAI
 from app.config import Settings
 from app.mcp_bridge import PostgresMCP
 
-# tools that would break the shared session — hide from the LLM
+# tools that would break the shared session / slow / write — hide from the LLM
 _HIDDEN = {
     "postgres_mcp_connect",
     "postgres_mcp_disconnect",
@@ -20,18 +21,23 @@ _HIDDEN = {
     "postgres_mcp_list_connection_profiles",
     "postgres_mcp_modify",
     "postgres_mcp_bulk_load_csv",
+    "postgres_mcp_describe_csv",
+    "postgres_mcp_get_server_capabilities",
+    "postgres_mcp_get_metrics_group",
 }
 
 _SYSTEM = """You are a read-only data assistant with PostgreSQL MCP tools.
 A database connection is already open — never ask for connection strings.
 When a tool needs connectionId it is injected automatically.
-You can only read data (schema + SELECT). Never attempt INSERT/UPDATE/DELETE/DDL.
-Prefer postgres_mcp_db_context / postgres_mcp_query before inventing schema.
-db_context CREATE scripts often omit COMMENT ON. Always load comments for both:
-- tables: obj_description(c.oid) / pg_description on the relation
-- columns/fields: col_description(attrelid, attnum)
-Use postgres_mcp_query for that, and rely on those comments when interpreting schema and writing SQL.
+You can only read data (SELECT). Never attempt INSERT/UPDATE/DELETE/DDL.
+
+Cached schema + table/column comments are already provided below.
+Do NOT re-fetch schema or comments unless the cache is clearly insufficient.
+Prefer a single postgres_mcp_query to answer.
 Answer the user in their language using the tool results.
+
+## Cached schema and comments
+{schema_cache}
 """
 
 
@@ -59,6 +65,28 @@ def _openai_tools(mcp_tools: list[Any]) -> list[dict[str, Any]]:
     return out
 
 
+async def _run_one_tool(
+    mcp: PostgresMCP, tc: Any
+) -> tuple[Any, str, dict[str, Any], Any, str | None]:
+    name = tc.function.name
+    try:
+        args = json.loads(tc.function.arguments or "{}")
+    except json.JSONDecodeError:
+        args = {}
+    if not isinstance(args, dict):
+        args = {}
+    if mcp.connection_id:
+        args.setdefault("connectionId", mcp.connection_id)
+
+    try:
+        payload = await mcp.call(name, args)
+        err = None
+    except Exception as exc:  # noqa: BLE001
+        payload = None
+        err = str(exc)
+    return tc, name, args, payload, err
+
+
 async def ask(settings: Settings, mcp: PostgresMCP, message: str) -> dict[str, Any]:
     if not settings.vision_api_key:
         raise RuntimeError("VISION_API_KEY is required for /ask")
@@ -68,13 +96,14 @@ async def ask(settings: Settings, mcp: PostgresMCP, message: str) -> dict[str, A
     client = AsyncOpenAI(**client_kwargs)
 
     tools = _openai_tools(await mcp.list_tools())
+    schema_cache = mcp.schema_cache or "(schema cache empty)"
     messages: list[dict[str, Any]] = [
-        {"role": "system", "content": _SYSTEM},
+        {"role": "system", "content": _SYSTEM.format(schema_cache=schema_cache)},
         {"role": "user", "content": message},
     ]
     trace: list[dict[str, Any]] = []
 
-    for _ in range(8):
+    for _ in range(settings.agent_max_rounds):
         response = await client.chat.completions.create(
             model=settings.vision_model,
             messages=messages,
@@ -106,26 +135,14 @@ async def ask(settings: Settings, mcp: PostgresMCP, message: str) -> dict[str, A
             }
         )
 
-        for tc in tool_calls:
-            name = tc.function.name
-            try:
-                args = json.loads(tc.function.arguments or "{}")
-            except json.JSONDecodeError:
-                args = {}
-            if not isinstance(args, dict):
-                args = {}
-            if mcp.connection_id:
-                args.setdefault("connectionId", mcp.connection_id)
-
-            try:
-                result = await mcp.call(name, args)
-                payload = result
-                err = None
-            except Exception as exc:  # noqa: BLE001
-                payload = None
-                err = str(exc)
-
-            trace.append({"tool": name, "arguments": args, "result": payload, "error": err})
+        # Launch together; MCP calls are serialized by an internal lock on stdio.
+        results = await asyncio.gather(
+            *[_run_one_tool(mcp, tc) for tc in tool_calls]
+        )
+        for tc, name, args, payload, err in results:
+            trace.append(
+                {"tool": name, "arguments": args, "result": payload, "error": err}
+            )
             messages.append(
                 {
                     "role": "tool",

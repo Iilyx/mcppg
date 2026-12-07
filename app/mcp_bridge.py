@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import asyncio
+import json
 import logging
 import os
 from contextlib import AsyncExitStack
@@ -12,6 +14,24 @@ from mcp.types import CallToolResult
 from app.config import Settings
 
 logger = logging.getLogger("mcppg")
+
+_COMMENTS_SQL = """
+SELECT
+  n.nspname AS schema,
+  c.relname AS table,
+  obj_description(c.oid) AS table_comment,
+  a.attname AS column,
+  col_description(a.attrelid, a.attnum) AS column_comment
+FROM pg_class c
+JOIN pg_namespace n ON n.oid = c.relnamespace
+JOIN pg_attribute a ON a.attrelid = c.oid
+WHERE c.relkind = 'r'
+  AND n.nspname NOT IN ('pg_catalog', 'information_schema', 'pg_toast')
+  AND a.attnum > 0
+  AND NOT a.attisdropped
+ORDER BY 1, 2, a.attnum
+LIMIT 5000
+""".strip()
 
 
 def _result(result: CallToolResult) -> Any:
@@ -30,6 +50,9 @@ class PostgresMCP:
         self._stack: AsyncExitStack | None = None
         self.session: ClientSession | None = None
         self.connection_id: str | None = None
+        self._call_lock = asyncio.Lock()
+        self.schema_cache: str | None = None
+        self._tools_cache: list[Any] | None = None
 
     async def start(self) -> None:
         env = {
@@ -74,17 +97,44 @@ class PostgresMCP:
             raise RuntimeError(f"No connectionId: {connected!r}")
         logger.info("connected %s", self.connection_id)
 
+        await self.warm_cache()
+
+    async def warm_cache(self) -> None:
+        """Prefetch schema + comments once so /ask skips those tool rounds."""
+        context = await self.call_db(
+            "postgres_mcp_db_context", {"objectType": "tables"}
+        )
+        comments = await self.call_db(
+            "postgres_mcp_query",
+            {"query": _COMMENTS_SQL, "maxResultRows": 5000},
+        )
+        payload = json.dumps(
+            {"tables_context": context, "comments": comments},
+            ensure_ascii=False,
+            default=str,
+        )
+        limit = self.settings.schema_cache_max_chars
+        if len(payload) > limit:
+            payload = payload[:limit] + "\n...[schema cache truncated]"
+        self.schema_cache = payload
+        self._tools_cache = await self.list_tools(force=True)
+        logger.info("schema cache ready (%s chars)", len(payload))
+
     async def stop(self) -> None:
         if self._stack:
             await self._stack.aclose()
         self._stack = None
         self.session = None
         self.connection_id = None
+        self.schema_cache = None
+        self._tools_cache = None
 
     async def call(self, tool: str, arguments: dict[str, Any] | None = None) -> Any:
         if not self.session:
             raise RuntimeError("MCP not started")
-        return _result(await self.session.call_tool(tool, arguments or {}))
+        # stdio MCP: serialize requests to avoid response races
+        async with self._call_lock:
+            return _result(await self.session.call_tool(tool, arguments or {}))
 
     async def call_db(self, tool: str, arguments: dict[str, Any] | None = None) -> Any:
         if not self.connection_id:
@@ -92,8 +142,11 @@ class PostgresMCP:
         payload = {"connectionId": self.connection_id, **(arguments or {})}
         return await self.call(tool, payload)
 
-    async def list_tools(self) -> list[Any]:
+    async def list_tools(self, force: bool = False) -> list[Any]:
+        if not force and self._tools_cache is not None:
+            return self._tools_cache
         if not self.session:
             raise RuntimeError("MCP not started")
         result = await self.session.list_tools()
-        return list(result.tools)
+        self._tools_cache = list(result.tools)
+        return self._tools_cache

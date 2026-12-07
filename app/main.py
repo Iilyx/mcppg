@@ -44,7 +44,12 @@ class AskBody(BaseModel):
 
 @app.get("/health")
 async def health() -> dict[str, Any]:
-    return {"status": "ok", "connection_id": _mcp().connection_id}
+    b = _mcp()
+    return {
+        "status": "ok",
+        "connection_id": b.connection_id,
+        "schema_cache_chars": len(b.schema_cache or ""),
+    }
 
 
 @app.post("/ask")
