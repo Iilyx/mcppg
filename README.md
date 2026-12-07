@@ -1,11 +1,9 @@
 # mcppg
 
-Два процесса над **уже существующей** Postgres:
+Тонкий запуск официального [microsoft/postgres-mcp](https://github.com/microsoft/postgres-mcp).
 
-1. **FastAPI** — HTTP, шлёшь запрос → получаешь JSON  
-2. **@microsoft/postgres-mcp** — MCP для Cursor/агентов (Node через `npx`)
-
-`uv` только для Python venv / зависимостей. Compose/локальная БД не нужны.
+Вся работа с БД — **внутри MCP** (`postgres_mcp_query`, `postgres_mcp_modify`, schema tools…).  
+Своего FastAPI / `db.py` нет.
 
 ## На другом ПК
 
@@ -13,48 +11,35 @@
 git clone https://github.com/Iilyx/mcppg.git
 cd mcppg
 cp .env.example .env
-# пропиши DATABASE_URL и POSTGRES_MCP_CONNECTION_STRING на свою БД
+# пропиши POSTGRES_MCP_CONNECTION_STRING
 
+# нужен Node.js 22+ и uv
 uv sync
 ```
 
-Нужны: **Python 3.12+**, **uv**, для MCP ещё **Node.js 22+** (`npx`).
-
-## FastAPI
-
-```bash
-uv run mcppg-api
-# или:
-uv run uvicorn app.main:app --host 0.0.0.0 --port 8000
-```
-
-- `GET  /health`
-- `GET  /databases`
-- `GET  /schemas?schema=public`
-- `POST /query` — body: `{"sql":"SELECT 1","allow_write":false,"limit":200}`
-- docs: `http://localhost:8000/docs`
-
-Пример:
-
-```bash
-curl -s http://127.0.0.1:8000/health
-curl -s -X POST http://127.0.0.1:8000/query \
-  -H 'content-type: application/json' \
-  -d '{"sql":"SELECT current_database()"}'
-```
-
-## Microsoft postgres-mcp
+## Запуск MCP
 
 ```bash
 uv run mcppg-mcp
 ```
 
-Cursor: `.cursor/mcp.json` уже указывает на `uv run mcppg-mcp` (подхватит `.env` из корня проекта).
+Или напрямую:
+
+```bash
+export POSTGRES_MCP_CONNECTION_STRING='postgresql://USER:PASSWORD@HOST:5432/DBNAME'
+npx -y @microsoft/postgres-mcp run
+```
+
+## Cursor
+
+`.cursor/mcp.json` → `uv run mcppg-mcp` (подхватит `.env`).
+
+В чате (Agent mode): *«list tables in my postgres»* — агент сам дергает tools MCP.
 
 ## Env
 
-| Variable | Кто читает |
-|----------|------------|
-| `DATABASE_URL` | FastAPI (и MCP fallback) |
-| `POSTGRES_MCP_CONNECTION_STRING` | Microsoft MCP (и FastAPI fallback) |
-| `HOST` / `PORT` | FastAPI bind |
+| Variable | Required |
+|----------|----------|
+| `POSTGRES_MCP_CONNECTION_STRING` | yes |
+| `POSTGRES_MCP_PROFILE_NAME` | no (`default`) |
+| `POSTGRES_MCP_LOG` | no (`info`) |
