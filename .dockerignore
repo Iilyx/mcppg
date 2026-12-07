@@ -1,0 +1,11 @@
+.git
+.venv
+.tools
+__pycache__
+*.pyc
+.env
+.idea
+.vscode
+*.log
+dist
+build
