@@ -1,91 +1,71 @@
-# Azure PostgreSQL MCP (FastAPI)
+# mcppg — Microsoft postgres-mcp + Compose + uv
 
-Python FastAPI backend with the **Microsoft Azure Database for PostgreSQL MCP Server** tools.
+Обёртка над официальным [`@microsoft/postgres-mcp`](https://github.com/microsoft/postgres-mcp):
+Postgres в Docker Compose, MCP в Node-контейнере, все секреты в `.env`, запуск через **uv**.
 
-AI clients (Cursor, Claude, agents) talk to Postgres through MCP over HTTP. DB credentials come from `.env`.
-
-## Tools
-
-| Tool | Description |
-|------|-------------|
-| `get_databases` | List databases on the server |
-| `get_schemas` | Table/column schemas for a database |
-| `query_data` | Run read SQL |
-| `update_values` | Insert / update |
-| `create_table` | Create table |
-| `drop_table` | Drop table |
-| `get_server_config` | Azure flexible server config (Entra only) |
-| `get_server_parameter` | Server parameter value (Entra only) |
-
-## Setup
+## Quick start
 
 ```bash
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-cp .env.example .env
-# edit .env — set PGHOST / PGUSER / PGPASSWORD / PGDATABASE
+cd /Users/ilya_mac/mcppg
+cp .env.example .env   # если ещё нет
+uv sync
+uv run --env-file .env mcppg up
 ```
 
-## Run
+Проверка env:
 
 ```bash
-source .venv/bin/activate
-uvicorn app.main:app --host 0.0.0.0 --port 8000
-# or: python -m app.main
+uv run --env-file .env mcppg env-check
 ```
 
-- Health: `http://localhost:8000/health`
-- MCP: `http://localhost:8000/mcp`
-- OpenAPI: `http://localhost:8000/docs`
+## Cursor
 
-## Cursor MCP config example
+Уже лежит `.cursor/mcp.json` — MCP стартует так:
 
-```json
-{
-  "mcpServers": {
-    "azure-postgresql-mcp": {
-      "url": "http://localhost:8000/mcp"
-    }
-  }
-}
+```text
+uv run --env-file .env mcppg mcp
 ```
 
-Or stdio-style local launch via this repo’s env:
+Перезапусти Cursor / MCP servers после `uv sync`.
 
-```json
-{
-  "mcpServers": {
-    "azure-postgresql-mcp": {
-      "command": "/absolute/path/to/.venv/bin/python",
-      "args": ["-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", "8000"],
-      "env": {
-        "PGHOST": "...",
-        "PGUSER": "...",
-        "PGPASSWORD": "...",
-        "PGDATABASE": "postgres"
-      }
-    }
-  }
-}
+## Команды
+
+| Команда | Что делает |
+|---------|------------|
+| `uv run --env-file .env mcppg up` | поднять Postgres |
+| `uv run --env-file .env mcppg down` | остановить |
+| `uv run --env-file .env mcppg down -v` | остановить + стереть volume |
+| `uv run --env-file .env mcppg mcp` | stdio MCP (`@microsoft/postgres-mcp`) |
+| `uv run --env-file .env mcppg ps` | статус |
+| `uv run --env-file .env mcppg logs -f` | логи Postgres |
+
+Эквивалент руками:
+
+```bash
+docker compose up -d db
+docker compose run --rm -T mcp
 ```
 
 ## Env
 
-| Variable | Required | Notes |
-|----------|----------|-------|
-| `PGHOST` | yes | Server hostname |
-| `PGUSER` | yes | DB user |
-| `PGPASSWORD` | yes* | *not needed if `AZURE_USE_AAD=True` |
-| `PGDATABASE` | no | default `postgres` |
-| `PGPORT` | no | default `5432` |
-| `HOST` / `PORT` | no | HTTP bind, default `0.0.0.0:8000` |
-| `AZURE_USE_AAD` | no | `True` for Entra auth |
-| `AZURE_SUBSCRIPTION_ID` | with AAD | |
-| `AZURE_RESOURCE_GROUP` | with AAD | |
+| Variable | Назначение |
+|----------|------------|
+| `POSTGRES_USER` / `PASSWORD` / `DB` / `PORT` | контейнер `db` |
+| `POSTGRES_MCP_CONNECTION_STRING` | URI для MCP (внутри compose хост = `db`) |
+| `POSTGRES_MCP_PROFILE_NAME` | имя env-профиля (default `default`) |
+| `POSTGRES_MCP_LOG` | `info` / `debug` |
+| `POSTGRES_MCP_QUERY_TIMEOUT_MS` | таймаут запросов |
 
-Also accepts `POSTGRES_HOST`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` aliases.
+Под внешнюю БД (не compose) поменяй только строку:
 
-## License
+```env
+POSTGRES_MCP_CONNECTION_STRING=postgresql://user:pass@host:5432/dbname?sslmode=require
+```
 
-MCP tool logic adapted from Microsoft Azure Samples (MIT).
+и при желании не поднимай `db`.
+
+## Требования
+
+- [uv](https://docs.astral.sh/uv/)
+- Docker / Docker Compose
+- Node **не нужен** на хосте — MCP крутится в `node:22` образе
