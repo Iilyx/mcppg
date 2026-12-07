@@ -13,5 +13,3 @@ build/
 *.log
 .idea/
 .vscode/
-data/*
-!data/.gitkeep

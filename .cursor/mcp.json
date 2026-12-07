@@ -2,14 +2,7 @@
   "mcpServers": {
     "postgres": {
       "command": "uv",
-      "args": [
-        "run",
-        "--env-file",
-        ".env",
-        "mcppg",
-        "mcp"
-      ],
-      "cwd": "/Users/ilya_mac/mcppg"
+      "args": ["run", "mcppg-mcp"]
     }
   }
 }
