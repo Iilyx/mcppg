@@ -39,7 +39,7 @@ def _openai_tools(mcp_tools: list[Any]) -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = []
     for tool in mcp_tools:
         if tool.name in _HIDDEN:
-            continueап
+            continue
         schema = deepcopy(tool.inputSchema or {"type": "object", "properties": {}})
         props = schema.get("properties") or {}
         if "connectionId" in props:
