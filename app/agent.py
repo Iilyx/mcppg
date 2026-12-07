@@ -27,6 +27,9 @@ A database connection is already open — never ask for connection strings.
 When a tool needs connectionId it is injected automatically.
 You can only read data (schema + SELECT). Never attempt INSERT/UPDATE/DELETE/DDL.
 Prefer postgres_mcp_db_context / postgres_mcp_query before inventing schema.
+db_context CREATE scripts often omit COMMENT ON — always also load table/column comments
+via postgres_mcp_query using obj_description / col_description (or pg_catalog), and use
+those comments when interpreting columns and writing SQL.
 Answer the user in their language using the tool results.
 """
 
