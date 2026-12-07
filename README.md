@@ -1,11 +1,30 @@
 # mcppg
 
-Тонкий запуск официального [microsoft/postgres-mcp](https://github.com/microsoft/postgres-mcp).
+HTTP API для **твоего проекта**: FastAPI → MCP-клиент → [`@microsoft/postgres-mcp`](https://github.com/microsoft/postgres-mcp) → твоя Postgres.
 
-Вся работа с БД — **внутри MCP** (`postgres_mcp_query`, `postgres_mcp_modify`, schema tools…).  
-Своего FastAPI / `db.py` нет.
+Своего SQL-драйвера нет: запросы идут через tools MCP (`postgres_mcp_query`, `postgres_mcp_modify`, …).
 
-## На другом ПК
+```
+твой код / curl
+      │  HTTP
+      ▼
+   FastAPI (этот репо)
+      │  MCP stdio
+      ▼
+@microsoft/postgres-mcp (npx)
+      │
+      ▼
+  твоя Postgres
+```
+
+## Требования
+
+- Python 3.12+
+- [uv](https://docs.astral.sh/uv/)
+- Node.js 22+ (`npx`)
+- Уже существующая Postgres + connection string в `.env`
+
+## Setup
 
 ```bash
 git clone https://github.com/Iilyx/mcppg.git
@@ -13,33 +32,32 @@ cd mcppg
 cp .env.example .env
 # пропиши POSTGRES_MCP_CONNECTION_STRING
 
-# нужен Node.js 22+ и uv
 uv sync
+uv run mcppg-api
 ```
 
-## Запуск MCP
+## HTTP
+
+| Method | Path | Что делает |
+|--------|------|------------|
+| GET | `/health` | статус MCP session / connectionId |
+| GET | `/tools` | список tools MCP |
+| GET | `/databases` | `postgres_mcp_list_databases` |
+| GET | `/context?objectType=tables` | `postgres_mcp_db_context` |
+| POST | `/query` | `postgres_mcp_query` |
+| POST | `/modify` | `postgres_mcp_modify` |
+| POST | `/mcp/call` | любой tool MCP |
 
 ```bash
-uv run mcppg-mcp
+curl -s http://127.0.0.1:8000/health
+
+curl -s -X POST http://127.0.0.1:8000/query \
+  -H 'content-type: application/json' \
+  -d '{"query":"SELECT current_database(), now()"}'
+
+curl -s -X POST http://127.0.0.1:8000/mcp/call \
+  -H 'content-type: application/json' \
+  -d '{"tool":"postgres_mcp_list_databases","arguments":{}}'
 ```
 
-Или напрямую:
-
-```bash
-export POSTGRES_MCP_CONNECTION_STRING='postgresql://USER:PASSWORD@HOST:5432/DBNAME'
-npx -y @microsoft/postgres-mcp run
-```
-
-## Cursor
-
-`.cursor/mcp.json` → `uv run mcppg-mcp` (подхватит `.env`).
-
-В чате (Agent mode): *«list tables in my postgres»* — агент сам дергает tools MCP.
-
-## Env
-
-| Variable | Required |
-|----------|----------|
-| `POSTGRES_MCP_CONNECTION_STRING` | yes |
-| `POSTGRES_MCP_PROFILE_NAME` | no (`default`) |
-| `POSTGRES_MCP_LOG` | no (`info`) |
+OpenAPI: `http://127.0.0.1:8000/docs`

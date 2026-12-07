@@ -1,8 +1,0 @@
-{
-  "mcpServers": {
-    "postgres": {
-      "command": "uv",
-      "args": ["run", "mcppg-mcp"]
-    }
-  }
-}
