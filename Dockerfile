@@ -9,14 +9,13 @@ RUN apt-get update \
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
 
 WORKDIR /app
-COPY pyproject.toml uv.lock ./
+COPY requirements.txt ./
 COPY app ./app
 
-# правильное окружение: сначала venv, потом зависимости в него
 RUN uv venv /app/.venv
 ENV VIRTUAL_ENV=/app/.venv
 ENV PATH="/app/.venv/bin:$PATH"
-RUN uv sync --frozen --no-dev \
+RUN uv pip install -r requirements.txt \
     && npx -y @microsoft/postgres-mcp --help >/dev/null
 
 EXPOSE 8000

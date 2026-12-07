@@ -2,17 +2,13 @@
 
 FastAPI → `@microsoft/postgres-mcp` → Postgres.
 
-## Env (uv)
+## Local
 
 ```bash
 cp .env.example .env
-# POSTGRES_MCP_CONNECTION_STRING=...
-
 uv venv
 source .venv/bin/activate
-uv sync
-
-# нужен Node 22+ (npx)
+uv pip install -r requirements.txt
 python -m uvicorn app.main:app --host 0.0.0.0 --port 8000
 ```
 
