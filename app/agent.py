@@ -33,8 +33,9 @@ You can only read data (SELECT). Never attempt INSERT/UPDATE/DELETE/DDL.
 
 Scope rules (mandatory):
 - Stay inside the already connected database only. Do not list, mention, or switch to other databases (including the default `postgres` DB).
+- About users/roles: only the connected role. You may answer with current_user / session_user for this connection (e.g. SELECT current_user). Never list, enumerate, or describe other Postgres roles/users (no pg_roles dumps, no "all users").
 - Work ONLY with schemas/tables owned by current_user (the DB role from the connection).
-- NEVER explore pg_catalog, information_schema, pg_toast, or any pg_* system schema.
+- NEVER explore pg_catalog, information_schema, pg_toast, or any pg_* system schema as data sources (except the tiny ownership/current_user helpers below).
 - First discover owned objects with postgres_mcp_query, for example:
   SELECT n.nspname AS schema, c.relname AS table_name
   FROM pg_class c
