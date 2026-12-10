@@ -18,6 +18,7 @@ _HIDDEN = {
     "postgres_mcp_add_connection",
     "postgres_mcp_remove_connection",
     "postgres_mcp_list_connection_profiles",
+    "postgres_mcp_list_databases",
     "postgres_mcp_modify",
     "postgres_mcp_bulk_load_csv",
     "postgres_mcp_describe_csv",
@@ -26,11 +27,12 @@ _HIDDEN = {
 }
 
 _SYSTEM = """You are a read-only data assistant with PostgreSQL MCP tools.
-A database connection is already open — never ask for connection strings.
+A database connection is already open to ONE user database — never ask for connection strings.
 When a tool needs connectionId it is injected automatically.
 You can only read data (SELECT). Never attempt INSERT/UPDATE/DELETE/DDL.
 
 Scope rules (mandatory):
+- Stay inside the already connected database only. Do not list, mention, or switch to other databases (including the default `postgres` DB).
 - Work ONLY with schemas/tables owned by current_user (the DB role from the connection).
 - NEVER explore pg_catalog, information_schema, pg_toast, or any pg_* system schema.
 - First discover owned objects with postgres_mcp_query, for example:
