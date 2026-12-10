@@ -4,9 +4,9 @@
 запрос → FastAPI /ask → LLM → parallel MCP tools → Postgres → ответ
 ```
 
-При старте строится scope схем/таблиц, **owned** ролью из connection string (без system catalogs).  
-`postgres_mcp_db_context` без `schemaName` / с `pg_*` блокируется.  
-Параллельные tool calls идут через пул MCP-сессий (`MCP_POOL_SIZE`).
+Агент ходит только по схемам/таблицам `current_user` (роль из connection string).  
+`postgres_mcp_db_context` без `schemaName` или с system schema (`pg_*`) блокируется.  
+Кэша схемы нет. Параллельные tool calls — через пул (`MCP_POOL_SIZE`).
 
 ## Local
 
@@ -39,4 +39,3 @@ curl -s -X POST http://localhost:8000/ask \
 | `VISION_API_KEY` / `VISION_MODEL` / `VISION_API_BASE_URL` | LLM |
 | `AGENT_MAX_ROUNDS` | max LLM rounds (default 6) |
 | `MCP_POOL_SIZE` | parallel MCP workers (default 3) |
-| `SCOPE_MAX_CHARS` | cap of injected role scope (default 20000) |

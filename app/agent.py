@@ -26,20 +26,26 @@ _HIDDEN = {
 }
 
 _SYSTEM = """You are a read-only data assistant with PostgreSQL MCP tools.
-A database connection is already open as role `{db_user}` — never ask for connection strings.
+A database connection is already open — never ask for connection strings.
 When a tool needs connectionId it is injected automatically.
 You can only read data (SELECT). Never attempt INSERT/UPDATE/DELETE/DDL.
 
 Scope rules (mandatory):
-- Work ONLY with schemas/tables listed below for this connected role.
-- NEVER explore or query pg_catalog, information_schema, pg_toast, or any pg_* system schema as data sources.
-- postgres_mcp_db_context MUST always pass schemaName from the allowed list (never omit it, never use system schemas).
-- For comments, query obj_description / col_description only for allowed tables.
+- Work ONLY with schemas/tables owned by current_user (the DB role from the connection).
+- NEVER explore pg_catalog, information_schema, pg_toast, or any pg_* system schema.
+- First discover owned objects with postgres_mcp_query, for example:
+  SELECT n.nspname AS schema, c.relname AS table_name
+  FROM pg_class c
+  JOIN pg_namespace n ON n.oid = c.relnamespace
+  WHERE c.relkind IN ('r','p','v','m')
+    AND n.nspname NOT IN ('pg_catalog','information_schema','pg_toast')
+    AND n.nspname NOT LIKE 'pg\\_%'
+    AND c.relowner = (SELECT oid FROM pg_roles WHERE rolname = current_user)
+  ORDER BY 1, 2;
+- postgres_mcp_db_context MUST always pass schemaName of an owned user schema.
+- Load table/column comments (obj_description / col_description) only for those objects.
 - You may call multiple tools in parallel in one step.
 Then run postgres_mcp_query and answer in the user's language.
-
-## Allowed schemas/tables for this connection
-{scope}
 """
 
 
@@ -96,12 +102,8 @@ async def ask(settings: Settings, mcp: PostgresMCP, message: str) -> dict[str, A
     client = AsyncOpenAI(**client_kwargs)
 
     tools = _openai_tools(await mcp.list_tools())
-    system = _SYSTEM.format(
-        db_user=mcp.db_user or "current_user",
-        scope=mcp.scope_text or "(scope empty — no usable user tables)",
-    )
     messages: list[dict[str, Any]] = [
-        {"role": "system", "content": system},
+        {"role": "system", "content": _SYSTEM},
         {"role": "user", "content": message},
     ]
     trace: list[dict[str, Any]] = []
