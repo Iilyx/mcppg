@@ -49,6 +49,9 @@ async def health() -> dict[str, Any]:
         "status": "ok",
         "connection_id": b.connection_id,
         "mcp_pool_size": get_settings().mcp_pool_size,
+        "db_user": b.db_user,
+        "allowed_schemas": sorted(b.allowed_schemas),
+        "scope_chars": len(b.scope_text or ""),
     }
 
 

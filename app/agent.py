@@ -26,15 +26,20 @@ _HIDDEN = {
 }
 
 _SYSTEM = """You are a read-only data assistant with PostgreSQL MCP tools.
-A database connection is already open — never ask for connection strings.
+A database connection is already open as role `{db_user}` — never ask for connection strings.
 When a tool needs connectionId it is injected automatically.
 You can only read data (SELECT). Never attempt INSERT/UPDATE/DELETE/DDL.
 
-Before writing SQL, fetch schema via postgres_mcp_db_context and load comments for both:
-- tables: obj_description / pg_description
-- columns/fields: col_description
-via postgres_mcp_query. You may call multiple tools in parallel in one step.
+Scope rules (mandatory):
+- Work ONLY with schemas/tables listed below for this connected role.
+- NEVER explore or query pg_catalog, information_schema, pg_toast, or any pg_* system schema as data sources.
+- postgres_mcp_db_context MUST always pass schemaName from the allowed list (never omit it, never use system schemas).
+- For comments, query obj_description / col_description only for allowed tables.
+- You may call multiple tools in parallel in one step.
 Then run postgres_mcp_query and answer in the user's language.
+
+## Allowed schemas/tables for this connection
+{scope}
 """
 
 
@@ -74,7 +79,6 @@ async def _run_one_tool(
         args = {}
 
     try:
-        # call_db injects the borrowed worker's connectionId
         payload = await mcp.call_db(name, args)
         err = None
     except Exception as exc:  # noqa: BLE001
@@ -92,8 +96,12 @@ async def ask(settings: Settings, mcp: PostgresMCP, message: str) -> dict[str, A
     client = AsyncOpenAI(**client_kwargs)
 
     tools = _openai_tools(await mcp.list_tools())
+    system = _SYSTEM.format(
+        db_user=mcp.db_user or "current_user",
+        scope=mcp.scope_text or "(scope empty — no usable user tables)",
+    )
     messages: list[dict[str, Any]] = [
-        {"role": "system", "content": _SYSTEM},
+        {"role": "system", "content": system},
         {"role": "user", "content": message},
     ]
     trace: list[dict[str, Any]] = []

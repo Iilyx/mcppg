@@ -20,6 +20,7 @@ class Settings:
     vision_api_base_url: str | None
     agent_max_rounds: int
     mcp_pool_size: int
+    scope_max_chars: int
 
 
 @lru_cache(maxsize=1)
@@ -40,4 +41,5 @@ def get_settings() -> Settings:
         vision_api_base_url=base,
         agent_max_rounds=max(1, int(os.getenv("AGENT_MAX_ROUNDS") or "6")),
         mcp_pool_size=max(1, int(os.getenv("MCP_POOL_SIZE") or "3")),
+        scope_max_chars=max(1000, int(os.getenv("SCOPE_MAX_CHARS") or "20000")),
     )
